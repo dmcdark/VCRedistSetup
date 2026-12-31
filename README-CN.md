@@ -25,7 +25,7 @@ VCRedistSetup 是第三方 Microsoft Visual C++ 可再发行程序包离线整�
 
 用 PowerShell 7 或 Windows PowerShell 5.1 运行 `./Download.ps1`，再在 Windows 上用 Inno Setup 6.3 或更高的 6.x 版本编译 `VCRedistSetup.iss`。[Package 工作流](.github/workflows/package.yaml) 在两个 PowerShell 版本下运行测试，并上传经过验证的 EXE 和 SHA256 文件。
 
-测试完成后审查并合并维护 PR。为已审查的 `main` 提交建立标签，标签格式为 `v` 加 `AppVersion`。标签构建会创建发行草稿。核对 SHA256、发行说明和安装测试结果后再发布。详见[变更记录](CHANGELOG.md)与[技术审计](docs/TECHNICAL_AUDIT.md)。
+合并维护 PR 前，在维护分支手动运行 Package 工作流并启用 `install_smoke_tests`，分别在两个一次性 Windows 运行器中测试 x86 和 x64 安装选项。为已审查的 `main` 提交建立标签，标签格式为 `v` 加 `AppVersion`。标签构建会重复安装检查，通过后才会创建发行草稿。核对 SHA256、发行说明和安装测试结果后再发布。详见[变更记录](CHANGELOG.md)与[技术审计](docs/TECHNICAL_AUDIT.md)。
 
 ## 开源许可
 

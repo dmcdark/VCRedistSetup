@@ -7,6 +7,11 @@ on:
     branches: [main, 'maintenance/**']
     tags: ['v*.*.*.*']
   workflow_dispatch:
+    inputs:
+      install_smoke_tests:
+        description: Run the real installer on disposable Windows runners
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -91,10 +96,12 @@ jobs:
           $metadata = $installer.VersionInfo
           $fileVersion = @($metadata.FileMajorPart, $metadata.FileMinorPart,
               $metadata.FileBuildPart, $metadata.FilePrivatePart) -join '.'
-          Write-Output "Installer metadata: version=$fileVersion; product=$($metadata.ProductName); company=$($metadata.CompanyName)"
+          # Inno Setup pads these Windows resource strings with trailing spaces.
+          $product = ([string]$metadata.ProductName).TrimEnd()
+          $company = ([string]$metadata.CompanyName).TrimEnd()
+          Write-Output "Installer metadata: version=$fileVersion; product=$product; company=$company"
           if ($fileVersion -ne $env:PACKAGE_VERSION -or
-              $metadata.ProductName -ne 'VCRedistSetup' -or
-              $metadata.CompanyName -ne 'VCRedistSetup contributors') {
+              $product -cne 'VCRedistSetup' -or $company -cne 'VCRedistSetup contributors') {
               throw 'The compiled installer metadata does not match the project.'
           }
           $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -109,9 +116,54 @@ jobs:
             Output/SHA256SUMS.txt
           if-no-files-found: error
 
+  install-smoke:
+    if: (github.event_name == 'workflow_dispatch' && inputs.install_smoke_tests) || (github.event_name == 'push' && github.ref_type == 'tag')
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [x86, x64]
+    steps:
+      - name: Download the verified build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: VCRedistSetup
+
+      - name: Install the selected runtime architecture
+        shell: pwsh
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          $architecture = $env:ARCHITECTURE
+          $type = if ($architecture -eq 'x86') { 'I386' } else { 'AMD64' }
+          $log = Join-Path $env:RUNNER_TEMP 'VCRedistSetup.log'
+          $arguments = @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+              '/RESTARTEXITCODE=3010', "/TYPE=$type", ('/LOG="{0}"' -f $log))
+          $result = Start-Process -FilePath ./VCRedistSetup.exe -ArgumentList $arguments -PassThru -Wait
+          Write-Output "Setup ($architecture) exited with $($result.ExitCode)."
+          $details = Get-Content -LiteralPath $log -Raw
+          $details -split '\r?\n' | Select-String 'Installing vcredist_|Installed vcredist_|Keeping the installed|exited with code|Installation failed|Could not'
+          if ($result.ExitCode -notin @(0, 3010)) {
+              throw "VCRedistSetup failed for $architecture (exit code $($result.ExitCode))."
+          }
+          $otherArchitecture = if ($architecture -eq 'x86') { 'x64' } else { 'x86' }
+          if ($details -match "Installing vcredist_\S+_${otherArchitecture}\.exe") {
+              throw "The $type preset ran an installer for $otherArchitecture."
+          }
+          foreach ($generation in @(80, 90, 100, 110, 120, 140)) {
+              if ($generation -eq 140 -and $details -match "Keeping the installed v14 runtime for $architecture") {
+                  continue
+              }
+              if ($details -notmatch "Installed vcredist_${generation}_\S+_${architecture}\.exe") {
+                  throw "The $type preset did not successfully install VC++ $generation for $architecture."
+              }
+          }
+
   draft-release:
     if: github.repository == 'dmcdark/VCRedistSetup' && github.event_name == 'push' && github.ref_type == 'tag'
-    needs: package
+    needs: [package, install-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -129,4 +181,4 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" VCRedistSetup.exe SHA256SUMS.txt \
             --verify-tag --draft --title "VCRedistSetup $GITHUB_REF_NAME" \
-            --notes "Third-party bundle for Windows x86 and x64. Includes the pinned Microsoft VC++ 2005 through 2022 packages. Review the changelog and Windows installation results before publishing. Installer SHA256 is attached."
+            --notes "Verifies cached and downloaded packages, reports installation failures, and prompts for a restart when required. Includes the pinned Microsoft VC++ 2005 through 2022 packages for Windows x86 and x64. Windows on Arm is outside the tested targets. Installer SHA256 is attached."
