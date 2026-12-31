@@ -2,16 +2,30 @@
 
 🌍 **[简体中文](README-CN.md) | [English](README.md)**
 
-An integrated package of Microsoft Visual C++ Redistributable allows you to easily install any version between 80 and 140.  
+VCRedistSetup is a third-party, offline installer for Microsoft Visual C++ Redistributables. Microsoft supplies the runtime packages. VCRedistSetup is maintained by [dmcdark](https://github.com/dmcdark), based on the original work of YukiIsait ([upstream repository](https://github.com/NixaVulpi/VCRedistSetup)).
 
 ## Preview
 
-![Preview](Preview/Preview.png)
+![Preview of the original installer](Preview/Preview.png)
 
 ## Download
 
-- [GitHub Releases](https://github.com/YukiIsait/VCRedistSetup/releases/latest)
-- [Lanzou Cloud](https://wwjz.lanzoul.com/b0aw9bzib) Password: `YUKI` File: `VCRedistSetup.exe`
+- [GitHub Releases](https://github.com/dmcdark/VCRedistSetup/releases)
+- Check the installer SHA256 against the release's `SHA256SUMS.txt`.
+- Supported targets for this bundle are x86 and x64 Windows 10 or later. Administrator access is required. Windows on Arm is outside the tested targets.
+
+## Packages and installation
+
+- Includes Visual C++ 2005, 2008, 2010, 2012, 2013, and 2015–2022, each in x86 and x64. The bundled v14 runtime is `14.50.35719.0`.
+- Choose x86 for 32-bit applications. On x64 Windows you may also need x64 for 64-bit applications. Older applications may require a specific older runtime.
+- If installation stops, note the component and exit code. The setup log is in the Windows temporary directory. Restart if Setup reports that Windows requires it.
+- For unattended use, supply `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTEXITCODE=3010`. Exit code 3010 means installation succeeded and a restart is required. A failure may leave earlier components installed.
+
+## Build and release
+
+Run `./Download.ps1` with PowerShell 7 or Windows PowerShell 5.1, then compile `VCRedistSetup.iss` with Inno Setup 6.3 or newer in the 6.x series on Windows. The [Package workflow](.github/workflows/package.yaml) runs both PowerShell test suites and adds the verified executable and SHA256 file as an artifact.
+
+Review and merge the maintenance PR after tests pass. Tag the reviewed commit in `main` as `v` followed by `AppVersion`. The tag build creates a release draft. Review the checksum, release notes, and installation results before publishing it. See the [changelog](CHANGELOG.md) and [technical audit](docs/TECHNICAL_AUDIT.md).
 
 ## License
 

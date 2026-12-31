@@ -1,31 +1,129 @@
 name: Package
 
 on:
+  pull_request:
+    branches: [main]
   push:
-    tags:
-      - "v*.*.*"
+    branches: [main, 'maintenance/**']
+    tags: ['v*.*.*.*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   package:
-    runs-on: windows-latest
+    runs-on: windows-2025
+    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Download
+      - name: Check package version and tag
+        id: version
+        shell: pwsh
+        run: |
+          $source = Get-Content -Raw -LiteralPath VCRedistSetup.iss
+          if ($source -notmatch '(?m)^#define AppVersion "(\d+\.\d+\.\d+\.\d+)"\r?$') {
+              throw 'AppVersion must have four numeric parts.'
+          }
+          $version = $Matches[1]
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+              if ($env:GITHUB_REF_NAME -cne "v$version") {
+                  throw "Release tag must be v$version."
+              }
+              git merge-base --is-ancestor HEAD refs/remotes/origin/main
+              if ($LASTEXITCODE -ne 0) {
+                  throw 'Release tags must point to commits included in main.'
+              }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Test downloads with PowerShell 7
+        shell: pwsh
+        run: ./tests/Download.Tests.ps1
+
+      - name: Test downloads with Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/Download.Tests.ps1
+
+      - name: Download and verify SHA256
+        shell: pwsh
         run: ./Download.ps1
 
-      - name: Package
-        uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
-        with:
-          path: VCRedistSetup.iss
-          options: /O+ /OOutput /FVCRedistSetup
+      - name: Verify source files and Microsoft signatures
+        shell: pwsh
+        run: |
+          $source = Get-Content -Raw -LiteralPath VCRedistSetup.iss
+          $packages = @(Import-Csv -LiteralPath VCRedist.csv)
+          $sources = @([regex]::Matches($source, '(?m)^Source: "VCRedist\\([^"]+)"') |
+              ForEach-Object { $_.Groups[1].Value })
+          if ($sources.Count -ne $packages.Count -or (Compare-Object $sources $packages.Name)) {
+              throw 'Inno Setup sources and VCRedist.csv entries differ.'
+          }
+          foreach ($package in $packages) {
+              $path = Join-Path VCRedist $package.Name
+              $signature = Get-AuthenticodeSignature -LiteralPath $path
+              if ($signature.Status -ne 'Valid' -or
+                  $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Microsoft Corporation') {
+                  throw "$($package.Name): Microsoft Authenticode verification failed ($($signature.Status))."
+              }
+              Write-Output "Verified Microsoft signature for $($package.Name)"
+          }
 
-      - name: Release
-        uses: softprops/action-gh-release@v2
+      - name: Compile and inspect the installer
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
+              throw "Inno Setup 6 is missing at $compiler."
+          }
+          & $compiler /OOutput VCRedistSetup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
+
+          $installer = Get-Item -LiteralPath Output/VCRedistSetup.exe
+          if ($installer.Length -lt 1MB) { throw 'The installer is unexpectedly small.' }
+          $metadata = $installer.VersionInfo
+          if ($metadata.FileVersion -ne $env:PACKAGE_VERSION -or
+              $metadata.ProductName -ne 'VCRedistSetup' -or
+              $metadata.CompanyName -ne 'VCRedistSetup contributors') {
+              throw 'The compiled installer metadata does not match the project.'
+          }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  VCRedistSetup.exe" | Set-Content -Encoding ascii Output/SHA256SUMS.txt
+
+      - name: Upload the verified build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          fail_on_unmatched_files: true
-          files: Output/VCRedistSetup.exe
+          name: VCRedistSetup
+          path: |
+            Output/VCRedistSetup.exe
+            Output/SHA256SUMS.txt
+          if-no-files-found: error
+
+  draft-release:
+    if: github.repository == 'dmcdark/VCRedistSetup' && github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: VCRedistSetup
+
+      - name: Create release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" VCRedistSetup.exe SHA256SUMS.txt \
+            --verify-tag --draft --title "VCRedistSetup $GITHUB_REF_NAME" \
+            --notes "Third-party bundle for Windows x86 and x64. Includes the pinned Microsoft VC++ 2005 through 2022 packages. Review the changelog and Windows installation results before publishing. Installer SHA256 is attached."

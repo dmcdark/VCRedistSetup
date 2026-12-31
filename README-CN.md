@@ -2,16 +2,30 @@
 
 🌍 **[English](README.md) | [简体中文](README-CN.md)**
 
-一个 Microsoft Visual C++ 可再发行程序包的集成包，可以轻松安装从 80 到 140 之间任何版本。
+VCRedistSetup 是第三方 Microsoft Visual C++ 可再发行程序包离线整合安装工具。运行库由 Microsoft 提供。本项目由 [dmcdark](https://github.com/dmcdark) 维护，基于 YukiIsait 的原作（[上游仓库](https://github.com/NixaVulpi/VCRedistSetup)）。
 
 ## 预览图片
 
-![Preview](Preview/Preview.png)
+![原版安装界面预览](Preview/Preview.png)
 
 ## 下载链接
 
-- [GitHub Releases](https://github.com/YukiIsait/VCRedistSetup/releases/latest)
-- [蓝奏云网盘](https://wwjz.lanzoul.com/b0aw9bzib) 提取码: `YUKI` 文件: `VCRedistSetup.exe`
+- [GitHub Releases](https://github.com/dmcdark/VCRedistSetup/releases)
+- 使用发行版附带的 `SHA256SUMS.txt` 核对安装文件的 SHA256。
+- 本整合包面向 Windows 10 或更高版本的 x86 和 x64 系统，安装需要管理员权限。Windows on Arm 暂不在测试范围内。
+
+## 套件与安装
+
+- 包含 Visual C++ 2005、2008、2010、2012、2013 和 2015–2022 的 x86 与 x64 套件。内置 v14 运行库版本为 `14.50.35719.0`。
+- 32 位应用需要 x86 运行库。在 x64 Windows 上，64 位应用可能还需要 x64 运行库。旧应用可能依赖指定版本的旧运行库。
+- 安装中断时，请记录组件名称和错误码。安装日志位于 Windows 临时目录。若安装程序提示 Windows 需要重启，请安排重启。
+- 无人值守安装可使用 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTEXITCODE=3010`。退出码 3010 表示安装成功且需要重启。发生失败时，此前已完成的组件可能仍然留在系统上。
+
+## 构建与发版
+
+用 PowerShell 7 或 Windows PowerShell 5.1 运行 `./Download.ps1`，再在 Windows 上用 Inno Setup 6.3 或更高的 6.x 版本编译 `VCRedistSetup.iss`。[Package 工作流](.github/workflows/package.yaml) 在两个 PowerShell 版本下运行测试，并上传经过验证的 EXE 和 SHA256 文件。
+
+测试完成后审查并合并维护 PR。为已审查的 `main` 提交建立标签，标签格式为 `v` 加 `AppVersion`。标签构建会创建发行草稿。核对 SHA256、发行说明和安装测试结果后再发布。详见[变更记录](CHANGELOG.md)与[技术审计](docs/TECHNICAL_AUDIT.md)。
 
 ## 开源许可
 
