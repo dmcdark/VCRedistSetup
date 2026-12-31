@@ -89,7 +89,10 @@ jobs:
           $installer = Get-Item -LiteralPath Output/VCRedistSetup.exe
           if ($installer.Length -lt 1MB) { throw 'The installer is unexpectedly small.' }
           $metadata = $installer.VersionInfo
-          if ($metadata.FileVersion -ne $env:PACKAGE_VERSION -or
+          $fileVersion = @($metadata.FileMajorPart, $metadata.FileMinorPart,
+              $metadata.FileBuildPart, $metadata.FilePrivatePart) -join '.'
+          Write-Output "Installer metadata: version=$fileVersion; product=$($metadata.ProductName); company=$($metadata.CompanyName)"
+          if ($fileVersion -ne $env:PACKAGE_VERSION -or
               $metadata.ProductName -ne 'VCRedistSetup' -or
               $metadata.CompanyName -ne 'VCRedistSetup contributors') {
               throw 'The compiled installer metadata does not match the project.'
