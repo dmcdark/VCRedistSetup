@@ -25,7 +25,7 @@
 
 逐条从 CSV 原始 URL 通过 HTTPS 获取完整文件。下列 12 条都直接在表列域名返回 HTTP 200，大小非零，SHA256 与 CSV 一致，PE 中存在签名数据。签名数据的存在与 Windows 对其真实性的验证是两项独立检查。
 
-- `80 2005 x64` · download.microsoft.com · 3,179,000 字节 · SHA256 匹配 · 内含 MSI，架构待复核。
+- `80 2005 x64` · download.microsoft.com · 3,179,000 字节 · SHA256 匹配 · MSI 标示 AMD64。
 - `80 2005 x86` · download.microsoft.com · 2,710,520 字节 · SHA256 匹配 · MSI 标示 Intel。
 - `90 2008 x64` · download.microsoft.com · 5,211,080 字节 · SHA256 匹配 · 内含 MSI，架构待复核。
 - `90 2008 x86` · download.microsoft.com · 4,483,040 字节 · SHA256 匹配 · 内含 MSI，架构待复核。

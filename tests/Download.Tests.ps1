@@ -6,20 +6,11 @@ $url = 'https://download.microsoft.com/test/vcredist_x86.exe'
 $good = [byte[]](1, 2, 3)
 $bad = [byte[]](4, 5, 6)
 
-function Invoke-WebRequest {
-    param($Uri, $OutFile, [switch]$UseBasicParsing, $MaximumRedirection, $TimeoutSec)
-
-    $script:requestCount++
-    [IO.File]::WriteAllBytes($OutFile, $script:downloadBytes)
-    if ($script:failRequest) {
-        throw 'simulated network error after writing a partial file'
-    }
-}
-
 function Test-Download {
     param(
         [string]$Case,
         [byte[]]$Cached,
+        [AllowEmptyCollection()]
         [byte[]]$Body = $good,
         [switch]$NetworkFailure,
         [switch]$InvalidCsv,
@@ -37,9 +28,17 @@ function Test-Download {
     if ($null -ne $Cached) {
         [IO.File]::WriteAllBytes($path, $Cached)
     }
-    $script:downloadBytes = $Body
-    $script:failRequest = $NetworkFailure
-    $script:requestCount = 0
+    $request = @{ Bytes = $Body; Fail = $NetworkFailure; Count = 0 }
+
+    function Invoke-WebRequest {
+        param($Uri, $OutFile, [switch]$UseBasicParsing, $MaximumRedirection, $TimeoutSec)
+
+        $request['Count']++
+        [IO.File]::WriteAllBytes($OutFile, $request.Bytes)
+        if ($request.Fail) {
+            throw 'simulated network error after writing a partial file'
+        }
+    }
 
     $failure = $null
     try {
@@ -55,7 +54,7 @@ function Test-Download {
     } elseif ($failure -or (Get-FileHash -LiteralPath $path).Hash -ne $hash) {
         throw "${Case}: expected a verified package, got '$failure'"
     }
-    if ($script:requestCount -ne $ExpectedRequests -or (Test-Path -LiteralPath "$path.partial")) {
+    if ($request['Count'] -ne $ExpectedRequests -or (Test-Path -LiteralPath "$path.partial")) {
         throw "${Case}: unexpected request count or leftover partial download"
     }
     Write-Output "PASS $Case"
