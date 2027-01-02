@@ -16,12 +16,14 @@ VCRedistSetup 是第三方 Microsoft Visual C++ 可再发行程序包离线整�
 
 ## 套件与安装
 
-- 包含 Visual C++ 2005、2008、2010、2012、2013 和 v14 的 x86 与 x64 套件。内置 v14 运行库版本为 `14.52.37025.0`。
+- 包含 Visual C++ 2005、2008、2010、2012、2013 和 v14 的 x86 与 x64 套件。当前内置 v14 版本见 [VCRedistSetup.iss](VCRedistSetup.iss) 中的 `V14Version`。
 - 32 位应用需要 x86 运行库。在 x64 Windows 上，64 位应用可能还需要 x64 运行库。旧应用可能依赖指定版本的旧运行库。
 - 安装中断时，请记录组件名称和错误码。安装日志位于 Windows 临时目录。若安装程序提示 Windows 需要重启，请安排重启。
 - 无人值守安装可使用 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTEXITCODE=3010`。退出码 3010 表示安装成功且需要重启。发生失败时，此前已完成的组件可能仍然留在系统上。
 
 ## 构建与发版
+
+GitHub Actions 每天北京时间 00:00 检查微软的 v14 x86 和 x64 下载。没有新版时跳过构建。两种架构的新版本一致且通过微软签名、SHA256 和 Windows 编译检查后，工作流会更新 `main` 并发布 Release，分别附上 `VCRedistSetup.exe` 和 `SHA256SUMS.txt`。较早的运行库使用固定版本。也可通过 `check_for_updates` 手动检查。
 
 用 PowerShell 7 或 Windows PowerShell 5.1 运行 `./Download.ps1`，再在 Windows 上用 Inno Setup 6.3 或更高的 6.x 版本编译 `VCRedistSetup.iss`。[Package 工作流](.github/workflows/package.yaml) 在两个 PowerShell 版本下运行测试，并上传经过验证的 EXE 和 SHA256 文件。
 

@@ -6,8 +6,14 @@ on:
   push:
     branches: [main, 'maintenance/**']
     tags: ['v*.*.*.*']
+  schedule:
+    - cron: "0 16 * * *" # 00:00 in UTC+8
   workflow_dispatch:
     inputs:
+      check_for_updates:
+        description: Check Microsoft v14 and publish only if a newer version is found
+        type: boolean
+        default: false
       install_smoke_tests:
         description: Run the real installer on disposable Windows runners
         type: boolean
@@ -20,6 +26,10 @@ jobs:
   package:
     runs-on: windows-2025
     timeout-minutes: 20
+    outputs:
+      updated: ${{ steps.refresh.outputs.changed }}
+      runtime: ${{ steps.refresh.outputs.runtime }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -27,7 +37,35 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check Microsoft for newer v14 packages
+        id: refresh
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_for_updates)
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/main') {
+              throw 'Run Microsoft update checks on main.'
+          }
+          ./Update-V14.ps1
+
+      - name: Save the verified manifest update
+        if: steps.refresh.outputs.changed == 'true'
+        shell: pwsh
+        run: |
+          git diff --output=runtime-update.patch -- VCRedist.csv VCRedistSetup.iss
+          if ($LASTEXITCODE -ne 0 -or (Get-Item runtime-update.patch).Length -eq 0) {
+              throw 'Could not save the runtime update.'
+          }
+
+      - name: Upload the manifest update
+        if: steps.refresh.outputs.changed == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: runtime-update
+          path: runtime-update.patch
+          if-no-files-found: error
+
       - name: Check package version and tag
+        if: steps.refresh.outputs.changed != 'false'
         id: version
         shell: pwsh
         run: |
@@ -48,18 +86,22 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Test downloads with PowerShell 7
+        if: steps.refresh.outputs.changed != 'false'
         shell: pwsh
         run: ./tests/Download.Tests.ps1
 
       - name: Test downloads with Windows PowerShell 5.1
+        if: steps.refresh.outputs.changed != 'false'
         shell: powershell
         run: ./tests/Download.Tests.ps1
 
       - name: Download and verify SHA256
+        if: steps.refresh.outputs.changed != 'false'
         shell: pwsh
         run: ./Download.ps1
 
       - name: Verify source files and Microsoft signatures
+        if: steps.refresh.outputs.changed != 'false'
         shell: pwsh
         run: |
           $source = Get-Content -Raw -LiteralPath VCRedistSetup.iss
@@ -80,6 +122,7 @@ jobs:
           }
 
       - name: Compile and inspect the installer
+        if: steps.refresh.outputs.changed != 'false'
         shell: pwsh
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.version }}
@@ -105,9 +148,10 @@ jobs:
               throw 'The compiled installer metadata does not match the project.'
           }
           $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  VCRedistSetup.exe" | Set-Content -Encoding ascii Output/SHA256SUMS.txt
+          "$hash  VCRedistSetup.exe`n" | Set-Content -NoNewline -Encoding ascii Output/SHA256SUMS.txt
 
       - name: Upload the verified build
+        if: steps.refresh.outputs.changed != 'false'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: VCRedistSetup
@@ -117,7 +161,7 @@ jobs:
           if-no-files-found: error
 
   install-smoke:
-    if: (github.event_name == 'workflow_dispatch' && inputs.install_smoke_tests) || (github.event_name == 'push' && github.ref_type == 'tag')
+    if: (github.event_name == 'workflow_dispatch' && inputs.install_smoke_tests && !inputs.check_for_updates) || (github.event_name == 'push' && github.ref_type == 'tag')
     needs: package
     runs-on: windows-2025
     timeout-minutes: 10
@@ -182,3 +226,72 @@ jobs:
           gh release create "$GITHUB_REF_NAME" VCRedistSetup.exe SHA256SUMS.txt \
             --verify-tag --draft --title "VCRedistSetup $GITHUB_REF_NAME" \
             --notes "Verifies cached and downloaded packages, reports installation failures, and prompts for a restart when required. Includes the pinned Microsoft VC++ 2005–2013 and v14 packages for Windows x86 and x64. Windows on Arm is outside the tested targets. Installer SHA256 is attached."
+
+  publish-runtime-update:
+    if: github.repository == 'dmcdark/VCRedistSetup' && github.ref == 'refs/heads/main' && needs.package.outputs.updated == 'true'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-runtime-update
+      cancel-in-progress: false
+    steps:
+      - name: Checkout the build source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download the manifest update
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: runtime-update
+          path: update
+
+      - name: Download the verified build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: VCRedistSetup
+          path: release
+
+      - name: Commit, tag and publish the verified update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.package.outputs.version }}
+          RUNTIME: ${{ needs.package.outputs.runtime }}
+        run: |
+          (cd release && sha256sum --check SHA256SUMS.txt)
+          git apply --index -- update/runtime-update.patch
+          git diff --cached --check
+          git fetch --no-tags origin refs/heads/main
+          remote_main="$(git rev-parse FETCH_HEAD)"
+          tree="$(git write-tree)"
+          existing_tag="$(git ls-remote --refs origin "refs/tags/$TAG")"
+          if [[ -n "$existing_tag" ]]; then
+            git fetch --no-tags origin "refs/tags/$TAG"
+            [[ "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]]
+            [[ "$(git rev-parse 'FETCH_HEAD^')" == "$GITHUB_SHA" ]]
+          else
+            if [[ "$remote_main" != "$GITHUB_SHA" ]]; then
+              echo 'main advanced since this build. Run the update check again.'
+              exit 1
+            fi
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "update: bundle Microsoft Visual C++ v14 $RUNTIME"
+            git push --atomic origin HEAD:refs/heads/main "HEAD:refs/tags/$TAG"
+          fi
+
+          if release_state="$(gh release view "$TAG" --json isDraft --jq .isDraft)"; then
+            if [[ "$release_state" == false ]]; then
+              echo "Release $TAG is already published."
+              exit 0
+            fi
+            gh release upload "$TAG" release/VCRedistSetup.exe release/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" release/VCRedistSetup.exe release/SHA256SUMS.txt \
+              --draft --verify-tag --title "VCRedistSetup $TAG" \
+              --notes "Updates Microsoft Visual C++ v14 x86 and x64 to $RUNTIME. Includes the existing VC++ 2005–2013 packages. The installer and its SHA256 checksum are attached separately."
+          fi
+          gh release edit "$TAG" --draft=false

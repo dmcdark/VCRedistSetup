@@ -7,3 +7,4 @@
 - Preserve the architecture and version selections. Log each installer exit code, report failures, and request a restart only when required.
 - Identify VCRedistSetup as a third-party bundle. Preserve the original author's MIT license and copyright.
 - Validate downloads, Microsoft signatures, and installer metadata in Windows CI. Attach the executable and its checksum to the build and create a draft only from a verified release tag.
+- Check Microsoft v14 daily and publish verified updates with the executable and checksum as separate release assets.
