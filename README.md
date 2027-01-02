@@ -25,7 +25,7 @@ VCRedistSetup is a third-party, offline installer for Microsoft Visual C++ Redis
 
 Run `./Download.ps1` with PowerShell 7 or Windows PowerShell 5.1, then compile `VCRedistSetup.iss` with Inno Setup 6.3 or newer in the 6.x series on Windows. The [Package workflow](.github/workflows/package.yaml) runs both PowerShell test suites and adds the verified executable and SHA256 file as an artifact.
 
-Before merging the maintenance PR, run the Package workflow with `install_smoke_tests` on the maintenance branch. It exercises the x86 and x64 presets in separate disposable Windows runners. Tag the reviewed commit in `main` as `v` followed by `AppVersion`. The tag build runs the same install checks before creating a release draft. Review the checksum, release notes, and installation results before publishing it. See the [changelog](CHANGELOG.md) and [technical audit](docs/TECHNICAL_AUDIT.md).
+Push maintenance changes to `main` to trigger the Package workflow. Before tagging a release, manually run the workflow on `main` with `install_smoke_tests` enabled. It exercises the x86 and x64 presets in separate disposable Windows runners. Tag the verified commit as `v` followed by `AppVersion`. The tag build runs the same install checks before creating a release draft. Review the checksum, release notes, and installation results before publishing it. See the [changelog](CHANGELOG.md) and [technical audit](docs/TECHNICAL_AUDIT.md).
 
 ## License
 
