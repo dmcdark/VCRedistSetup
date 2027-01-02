@@ -1,8 +1,8 @@
 ﻿#define AppId "{7E2EDE57-7806-4829-AC20-3A571AD4E623}"
 #define AppName "VCRedistSetup"
 #define AppExeName "VCRedistSetup"
-#define AppVersion "2026.1.0.0"
-#define V14Version "14.50.35719.0"
+#define AppVersion "2026.1.0.1"
+#define V14Version "14.52.37025.0"
 #define AppPublisher "VCRedistSetup contributors"
 #define AppCopyright "Copyright (c) 2024 YukiIsait"
 
@@ -38,8 +38,8 @@ Name: "AMD64"; Description: "AMD64"; Check: Is64BitInstallMode
 Name: "I386"; Description: "I386"
 
 [Components]
-Name: "x64_140"; Description: "Microsoft Visual C++ 2015-2022 Redistributable (x64)"; Types: Full AMD64; Check: Is64BitInstallMode
-Name: "x86_140"; Description: "Microsoft Visual C++ 2015-2022 Redistributable (x86)"; Types: Full I386
+Name: "x64_140"; Description: "Microsoft Visual C++ v14 Redistributable (x64)"; Types: Full AMD64; Check: Is64BitInstallMode
+Name: "x86_140"; Description: "Microsoft Visual C++ v14 Redistributable (x86)"; Types: Full I386
 Name: "x64_120"; Description: "Microsoft Visual C++ 2013 Redistributable (x64)"; Types: Full AMD64; Check: Is64BitInstallMode
 Name: "x86_120"; Description: "Microsoft Visual C++ 2013 Redistributable (x86)"; Types: Full I386
 Name: "x64_110"; Description: "Microsoft Visual C++ 2012 Redistributable (x64)"; Types: Full AMD64; Check: Is64BitInstallMode

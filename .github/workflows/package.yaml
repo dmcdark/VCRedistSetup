@@ -181,4 +181,4 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" VCRedistSetup.exe SHA256SUMS.txt \
             --verify-tag --draft --title "VCRedistSetup $GITHUB_REF_NAME" \
-            --notes "Verifies cached and downloaded packages, reports installation failures, and prompts for a restart when required. Includes the pinned Microsoft VC++ 2005 through 2022 packages for Windows x86 and x64. Windows on Arm is outside the tested targets. Installer SHA256 is attached."
+            --notes "Verifies cached and downloaded packages, reports installation failures, and prompts for a restart when required. Includes the pinned Microsoft VC++ 2005–2013 and v14 packages for Windows x86 and x64. Windows on Arm is outside the tested targets. Installer SHA256 is attached."
